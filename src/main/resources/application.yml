@@ -1,0 +1,60 @@
+spring:
+  datasource:
+    url: jdbc:mysql://mysql:3306/ordersdb
+    username: orderuser
+    password: orderpass
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+
+  # --- START OF KAFKA CONFIGURATION ---
+  kafka:
+    bootstrap-servers: kafka:9092
+    consumer:
+      group-id: order-service-group
+      auto-offset-reset: earliest
+      enable-auto-commit: false # CRITICAL for reliability: Disables automatic offset commit
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      
+      # FIX 1: Use the ErrorHandlingDeserializer (EHD)
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      
+      properties:
+        # FIX 2: Configure EHD to use the JsonDeserializer as its delegate
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        
+        # Existing properties:
+        spring.json.trusted.packages: "ecom.orders.kafka.events,ecom.orders.domain" # Best practice: Specify packages instead of '*' for security/control
+        max.poll.records: 500 # Limits batch size for stable processing
+        session.timeout.ms: 10000 # Increased timeout for resilience
+    
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all # Best practice: Ensures message is written to all replicas
+      retries: 5 # Retries transient errors
+      delivery.timeout.ms: 120000 # Max time for a send attempt (2 minutes)
+    
+    listener:
+      # Instructs listener to expose Acknowledgment object and commit manually
+      ack-mode: MANUAL_IMMEDIATE 
+
+app:
+  kafka:
+    topics:
+      order-created: order-created-topic
+      order-pending: order-pending-topic
+      order-processing: order-processing-topic
+      order-completed: order-completed-topic
+      order-shipped: order-shipped-topic
+      order-delivered: order-delivered-topic
+      order-cancelled: order-cancelled-topic
+      order-failed: order-failed-topic
+       
+server:
+  port: 8080
